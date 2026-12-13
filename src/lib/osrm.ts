@@ -22,10 +22,13 @@ type OsrmResponse = {
   }[];
 };
 
-export function osrmRouter(base = DEFAULT_OSRM): Router {
+// `noUturns` asks OSRM not to turn around at the via-waypoints
+// (continue_straight), which is where most out-and-back spurs come from.
+export function osrmRouter(base = DEFAULT_OSRM, { noUturns = false }: { noUturns?: boolean } = {}): Router {
   return async (points) => {
     const coords = points.map(([lat, lon]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join(";");
-    const url = `${base}/route/v1/foot/${coords}?overview=full&geometries=geojson&steps=true`;
+    const straight = noUturns ? "&continue_straight=true" : "";
+    const url = `${base}/route/v1/foot/${coords}?overview=full&geometries=geojson&steps=true${straight}`;
     const res = await fetch(url, { headers: { "User-Agent": "just10k/1.0" } });
     if (!res.ok) throw new Error(`Routing server returned ${res.status}`);
     const json = (await res.json()) as OsrmResponse;

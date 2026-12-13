@@ -142,8 +142,13 @@ function randomShape(rand: () => number): Shape {
 }
 
 // Score: distance error plus a penalty for doubled-back street segments.
-export const scoreRoute = (route: PlannedRoute, targetM: number) =>
-  Math.abs(route.distance - targetM) / targetM + route.overlap * 1.5;
+// With `avoidDoubleBack` the penalty is steep, so a clean loop that is a bit
+// off on distance beats one that walks out and back along the same street.
+export const scoreRoute = (route: PlannedRoute, targetM: number, avoidDoubleBack = false) =>
+  Math.abs(route.distance - targetM) / targetM + route.overlap * (avoidDoubleBack ? 10 : 1.5);
+
+// Above this a loop counts as doubling back (matches the "Some doubling back" tag).
+export const DOUBLE_BACK_LIMIT = 0.05;
 
 /**
  * Plan one loop from `start` of roughly `targetM` meters.
@@ -156,9 +161,10 @@ type LoopArgs = {
   seed: number;
   tolerance?: number;
   maxIter?: number;
+  avoidDoubleBack?: boolean;
 };
 
-export async function planLoop({ start, targetM, router, seed, tolerance = 0.05, maxIter = 4 }: LoopArgs): Promise<PlannedRoute> {
+export async function planLoop({ start, targetM, router, seed, tolerance = 0.05, maxIter = 4, avoidDoubleBack = false }: LoopArgs): Promise<PlannedRoute> {
   const rand = mulberry32(seed);
   const shape = randomShape(rand);
   // Streets are rarely straight: real walking distance runs ~1.3x the circle.
@@ -174,28 +180,38 @@ export async function planLoop({ start, targetM, router, seed, tolerance = 0.05,
       seed,
       error: (result.distance - targetM) / targetM,
     };
-    if (!best || Math.abs(route.error) < Math.abs(best.error)) best = route;
-    if (Math.abs(route.error) <= tolerance) break;
+    const better = avoidDoubleBack
+      ? !best || scoreRoute(route, targetM, true) < scoreRoute(best, targetM, true)
+      : !best || Math.abs(route.error) < Math.abs(best.error);
+    if (better) best = route;
+    if (Math.abs(route.error) <= tolerance && (!avoidDoubleBack || route.overlap <= DOUBLE_BACK_LIMIT)) break;
     radius *= Math.min(2, Math.max(0.5, targetM / route.distance));
   }
   return best!;
 }
 
-// Plan several loops with different seeds, best-scoring first.
+// Plan several loops with different seeds, best-scoring first. With
+// `avoidDoubleBack` (the default) a couple of spare loops are planned so the
+// ones that double back can be dropped; they only stay if nothing cleaner
+// turned up.
 export async function planOptions({
   start,
   targetM,
   router,
   count = 3,
   seed = Date.now(),
+  avoidDoubleBack = true,
 }: Omit<LoopArgs, "seed"> & { count?: number; seed?: number }): Promise<PlannedRoute[]> {
-  const seeds = Array.from({ length: count }, (_, i) => (seed + i * 7919) >>> 0);
+  const tries = avoidDoubleBack ? count + 2 : count;
+  const seeds = Array.from({ length: tries }, (_, i) => (seed + i * 7919) >>> 0);
   const settled = await Promise.allSettled(
-    seeds.map((s) => planLoop({ start, targetM, router, seed: s }))
+    seeds.map((s) => planLoop({ start, targetM, router, seed: s, avoidDoubleBack }))
   );
   const routes = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   if (!routes.length) throw (settled[0] as PromiseRejectedResult).reason;
-  return routes.sort((a, b) => scoreRoute(a, targetM) - scoreRoute(b, targetM));
+  return routes
+    .sort((a, b) => scoreRoute(a, targetM, avoidDoubleBack) - scoreRoute(b, targetM, avoidDoubleBack))
+    .slice(0, count);
 }
 
 /**

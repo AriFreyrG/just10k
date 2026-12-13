@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { showPrivacyChoices, useAds } from "../lib/ads";
@@ -167,6 +167,20 @@ function SettingsSheet(p: Props & { visible: boolean; onClose: () => void }) {
           onChangeText={(v) => p.onChange({ ...s, strideCm: num(v) || null })}
         />
       </View>
+      <View style={styles.toggle}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.toggleTitle, { color: t.fg }]}>Allow doubling back</Text>
+          <Text style={[styles.toggleHint, { color: t.muted }]}>
+            Let loops walk back along a street they already used. Off keeps loops round, but they may be a little off on length.
+          </Text>
+        </View>
+        <Switch
+          accessibilityLabel="Allow doubling back"
+          value={s.allowDoubleBack}
+          onValueChange={(v) => p.onChange({ ...s, allowDoubleBack: v })}
+          trackColor={{ true: t.accent, false: t.track }}
+        />
+      </View>
       <RemoveAds />
       {ad.privacyOptions && !iap.adFree && <Button kind="soft" title="Ad privacy choices" onPress={showPrivacyChoices} />}
       {/* Ad diagnostics, for development builds only. */}
@@ -255,4 +269,7 @@ const styles = StyleSheet.create({
   time: { flexGrow: 1, minWidth: "28%" },
   adStatus: { fontSize: 12, fontFamily: font.body },
   removeAds: { gap: 4 },
+  toggle: { flexDirection: "row", alignItems: "center", gap: 12 },
+  toggleTitle: { fontSize: 16, fontFamily: font.bodySemi },
+  toggleHint: { fontSize: 12, fontFamily: font.body, marginTop: 2 },
 });

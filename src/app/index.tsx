@@ -18,7 +18,8 @@ import { useTheme } from "../theme";
 
 type Phase = "setup" | "results" | "walk" | "done";
 
-const router = osrmRouter();
+const cleanRouter = osrmRouter(undefined, { noUturns: true });
+const anyRouter = osrmRouter();
 const toLatLng = ([latitude, longitude]: LatLon): LatLng => ({ latitude, longitude });
 
 async function findMe(): Promise<{ point?: LatLon; label: string }> {
@@ -59,6 +60,7 @@ export default function Home() {
   const strideM = settings.strideCm ? settings.strideCm / 100 : strideFromHeight(settings.heightCm || 170);
   const goal = settings.goal || 10000;
   // Past the goal, aim for the next multiple of it (20k, 30k…) rather than stopping.
+  const router = settings.allowDoubleBack ? anyRouter : cleanRouter;
   const milestone = nextMilestone(settings.doneToday, goal);
   const stepsLeft = Math.max(500, milestone - settings.doneToday);
 
@@ -106,6 +108,7 @@ export default function Home() {
         targetM: stepsToMeters(steps, strideM),
         router,
         seed: Math.floor(Math.random() * 2 ** 31),
+        avoidDoubleBack: !settings.allowDoubleBack,
       });
       setOptions(routes);
       setSelected(0);

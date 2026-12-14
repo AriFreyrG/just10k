@@ -12,7 +12,7 @@ import {
   type LatLon,
   type Router,
 } from "../loop";
-import { describe as describeStep } from "../osrm";
+import { describe as describeStep, osrmRouter } from "../osrm";
 
 const home: LatLon = [51.5072, -0.1276];
 
@@ -104,4 +104,36 @@ test("turn instructions read naturally", () => {
   expect(describeStep(step("turn", "slight right"))).toBe("Slight right onto High St");
   expect(describeStep(step("new name", "straight", ""))).toBe("Continue on the path");
   expect(describeStep(step("arrive"))).toBe("You're back. Nice walk!");
+});
+
+test("planOptions drops loops that double back unless allowed", async () => {
+  const clean = fakeRouter();
+  // Every other loop the router plans gets an out-and-back spur tacked on.
+  let n = 0;
+  const spurry: Router = async (pts) => {
+    const r = await clean(pts);
+    if (n++ % 2 === 0) return r;
+      const tip = destination(pts[0], 200, 300);
+    const spur = await clean([pts[0], tip, pts[0]]);
+    return { ...r, coords: [...spur.coords, ...r.coords.slice(1)] };
+  };
+  const args = { start: home, targetM: 7000, count: 3, seed: 9 };
+  const avoided = await planOptions({ ...args, router: spurry });
+  expect(avoided).toHaveLength(3);
+  const allowed = await planOptions({ ...args, router: spurry, avoidDoubleBack: false });
+  const worst = (rs: { overlap: number }[]) => Math.max(...rs.map((r) => r.overlap));
+  expect(worst(avoided)).toBe(0);
+  expect(worst(allowed)).toBeGreaterThan(0);
+});
+
+test("osrmRouter asks for no U-turns at waypoints only when told to", async () => {
+  const urls: string[] = [];
+  global.fetch = jest.fn(async (url: string) => {
+    urls.push(url);
+    return { ok: true, json: async () => ({ code: "Ok", routes: [{ distance: 1, geometry: { coordinates: [] }, legs: [] }] }) };
+  }) as unknown as typeof fetch;
+  await osrmRouter(undefined, { noUturns: true })([home, home]);
+  await osrmRouter()([home, home]);
+  expect(urls[0]).toContain("continue_straight=true");
+  expect(urls[1]).not.toContain("continue_straight");
 });

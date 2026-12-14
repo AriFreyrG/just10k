@@ -6,6 +6,7 @@ export type Settings = {
   strideCm: number | null; // overrides height when set
   doneToday: number; // manual entry / finished walks, reset each day
   doneDate: string;
+  allowDoubleBack: boolean; // loops may walk back along a street they already used
 };
 
 const KEY = "just10k.settings";
@@ -17,6 +18,7 @@ export const DEFAULTS: Settings = {
   strideCm: null,
   doneToday: 0,
   doneDate: today(),
+  allowDoubleBack: false,
 };
 
 export async function loadSettings(): Promise<Settings> {
